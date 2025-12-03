@@ -3,42 +3,49 @@ import { DeployFunction } from "hardhat-deploy/types";
 import { Contract } from "ethers";
 
 /**
- * Deploys a contract named "YourContract" using the deployer account and
- * constructor arguments set to the deployer address
+ * Deploys the "BuidlGuidlBread" contract using the deployer account
+ *
+ * IMPORTANT: This is configured for LOCAL deployment only!
+ * The contract requires 3 addresses: owner, batchMinter, and pauseAddress
+ * For local testing, we use the deployer address for all three roles
  *
  * @param hre HardhatRuntimeEnvironment object.
  */
-const deployYourContract: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
-  /*
-    On localhost, the deployer account is the one that comes with Hardhat, which is already funded.
-
-    When deploying to live networks (e.g `yarn deploy --network sepolia`), the deployer account
-    should have sufficient balance to pay for the gas fees for contract creation.
-
-    You can generate a random account with `yarn generate` or `yarn account:import` to import your
-    existing PK which will fill DEPLOYER_PRIVATE_KEY_ENCRYPTED in the .env file (then used on hardhat.config.ts)
-    You can run the `yarn account` command to check your balance in every network.
-  */
+const deployBuidlGuidlBread: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deployer } = await hre.getNamedAccounts();
   const { deploy } = hre.deployments;
 
-  await deploy("YourContract", {
+  console.log("🚀 Deploying BuidlGuidlBread to LOCAL network...");
+  console.log("📍 Deployer address:", deployer);
+
+  // For local testing, use deployer for all three roles
+  const initialOwner = deployer;
+  const batchMinterAddress = deployer;
+  const pauseAddress = deployer;
+
+  await deploy("BuidlGuidlBread", {
     from: deployer,
-    // Contract constructor arguments
-    args: [deployer],
+    // Contract constructor arguments: (initialOwner, batchMinterAddress_, pauseAddress_)
+    args: [initialOwner, batchMinterAddress, pauseAddress],
     log: true,
-    // autoMine: can be passed to the deploy function to make the deployment process faster on local networks by
-    // automatically mining the contract deployment transaction. There is no effect on live networks.
+    // autoMine: makes deployment faster on local networks
     autoMine: true,
   });
 
-  // Get the deployed contract to interact with it after deploying.
-  const yourContract = await hre.ethers.getContract<Contract>("YourContract", deployer);
-  console.log("👋 Initial greeting:", await yourContract.greeting());
+  // Get the deployed contract to interact with it
+  const breadContract = await hre.ethers.getContract<Contract>("BuidlGuidlBread", deployer);
+  console.log("✅ BuidlGuidlBread deployed successfully!");
+  console.log("📜 Contract address:", await breadContract.getAddress());
+  console.log("👑 Owner:", initialOwner);
+  console.log("🍞 Batch Minter:", batchMinterAddress);
+  console.log("⏸️  Pause Address:", pauseAddress);
+
+  // Show the batch mint limit
+  const batchMintLimit = await breadContract.batchMintLimit();
+  console.log("📊 Batch Mint Limit:", hre.ethers.formatEther(batchMintLimit), "BGBRD");
 };
 
-export default deployYourContract;
+export default deployBuidlGuidlBread;
 
-// Tags are useful if you have multiple deploy files and only want to run one of them.
-// e.g. yarn deploy --tags YourContract
-deployYourContract.tags = ["YourContract"];
+// Tags for selective deployment
+deployBuidlGuidlBread.tags = ["BuidlGuidlBread"];
