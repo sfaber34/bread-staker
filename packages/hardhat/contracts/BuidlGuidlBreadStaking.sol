@@ -47,8 +47,7 @@ contract BuidlGuidlBreadStaking {
     IERC20 public immutable breadToken;
 
     /// @notice Delay period before withdrawal can be completed (24 hours)
-    // uint256 public constant WITHDRAWAL_DELAY = 24 hours;
-    uint256 public constant WITHDRAWAL_DELAY = 20 seconds;
+    uint256 public constant WITHDRAWAL_DELAY = 24 hours;
 
     /// @notice Basis points for multiplier calculations (10000 = 1x)
     uint256 private constant BASIS_POINTS = 10000;
@@ -67,9 +66,12 @@ contract BuidlGuidlBreadStaking {
     uint256 private constant LEGEND_MULTIPLIER = 20000;  // 2.00x
 
     /// @notice Mapping of user address to their stake info
+    /// @dev StakeInfo contains: amount (uint256) - total BGBRD staked, stakedAt (uint256) - timestamp of first stake
     mapping(address => StakeInfo) public stakes;
 
-    /// @notice Mapping of user address to their withdrawal request
+    /// @notice Mapping of user address to their pending withdrawal request
+    /// @dev WithdrawalRequest contains: amount (uint256) - BGBRD to withdraw, availableAt (uint256) - timestamp when withdrawal can be completed
+    /// @dev Only one withdrawal can be pending at a time per user
     mapping(address => WithdrawalRequest) public withdrawalRequests;
 
     /// @notice Total amount of BGBRD staked in the contract

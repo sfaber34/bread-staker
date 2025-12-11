@@ -6,6 +6,7 @@ import type { NextPage } from "next";
 import { hardhat } from "viem/chains";
 import { useAccount } from "wagmi";
 import { BugAntIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+import { DevTools } from "~~/components/DevTools";
 import { useTargetNetwork } from "~~/hooks/scaffold-eth";
 
 const Home: NextPage = () => {
@@ -71,6 +72,11 @@ const Home: NextPage = () => {
                 tab.
               </p>
             </div>
+          </div>
+
+          {/* Dev Tools - Only shows on local hardhat network */}
+          <div className="flex justify-center mt-12">
+            <DevTools />
           </div>
         </div>
       </div>
