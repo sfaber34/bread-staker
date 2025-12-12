@@ -194,13 +194,21 @@ contract BuidlGuidlBreadStaking {
     /// @param user Address of the user to slash
     /// @param amount Amount to slash in wei
     /// @dev Only callable by the slasher address
-    /// @dev Only slashes from staked amount, does not affect pending withdrawals
+    /// @dev Automatically cancels any pending withdrawal for the user
     /// @dev Slashed tokens remain locked in the contract permanently (effectively burned)
     function slash(address user, uint256 amount) external onlySlasher {
         StakeInfo storage userStake = stakes[user];
         
         if (amount == 0) revert CannotStakeZero();
         if (userStake.amount < amount) revert InsufficientStakeToSlash();
+
+        // Cancel pending withdrawal if one exists
+        WithdrawalRequest storage request = withdrawalRequests[user];
+        if (request.amount > 0) {
+            uint256 cancelledAmount = request.amount;
+            delete withdrawalRequests[user];
+            emit WithdrawalCancelled(user, cancelledAmount);
+        }
 
         // Update stake info
         userStake.amount -= amount;
@@ -225,6 +233,7 @@ contract BuidlGuidlBreadStaking {
     /// @param basisPoints Percentage to slash (10000 = 100%, 5000 = 50%, etc.)
     /// @dev Only callable by the slasher address
     /// @dev Convenience function that calculates amount based on percentage
+    /// @dev Automatically cancels any pending withdrawal for the user
     /// @dev Slashed tokens remain locked in the contract permanently (effectively burned)
     function slashPercentage(address user, uint256 basisPoints) external onlySlasher {
         if (basisPoints == 0 || basisPoints > BASIS_POINTS) revert InvalidSlashPercentage();
@@ -234,6 +243,14 @@ contract BuidlGuidlBreadStaking {
         
         if (amount == 0) revert CannotStakeZero();
         if (userStake.amount < amount) revert InsufficientStakeToSlash();
+
+        // Cancel pending withdrawal if one exists
+        WithdrawalRequest storage request = withdrawalRequests[user];
+        if (request.amount > 0) {
+            uint256 cancelledAmount = request.amount;
+            delete withdrawalRequests[user];
+            emit WithdrawalCancelled(user, cancelledAmount);
+        }
 
         // Update stake info
         userStake.amount -= amount;
