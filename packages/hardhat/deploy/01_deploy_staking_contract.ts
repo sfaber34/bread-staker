@@ -23,10 +23,14 @@ const deployBuidlGuidlBreadStaking: DeployFunction = async function (hre: Hardha
 
   console.log("🍞 BuidlGuidlBread address:", breadTokenAddress);
 
+  // Multisig address that will have slasher privileges
+  const slasherAddress = "0x38c772B96D73733F425746bd368B4B4435A37967";
+  console.log("🔑 Slasher address:", slasherAddress);
+
   await deploy("BuidlGuidlBreadStaking", {
     from: deployer,
-    // Contract constructor arguments: (breadToken_)
-    args: [breadTokenAddress],
+    // Contract constructor arguments: (breadToken_, slasher)
+    args: [breadTokenAddress, slasherAddress],
     log: true,
     autoMine: true,
   });
@@ -35,6 +39,9 @@ const deployBuidlGuidlBreadStaking: DeployFunction = async function (hre: Hardha
   const stakingContract = await hre.ethers.getContract<Contract>("BuidlGuidlBreadStaking", deployer);
   console.log("✅ BuidlGuidlBreadStaking deployed successfully!");
   console.log("📜 Contract address:", await stakingContract.getAddress());
+  console.log("\n🔐 Slashing:");
+  console.log("  Slasher address:", slasherAddress);
+  console.log("  Can slash users and transfer slasher role to another address");
 
   // Display tier information
   console.log("\n🏆 Staking Tiers:");

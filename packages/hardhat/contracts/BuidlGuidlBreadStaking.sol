@@ -5,8 +5,9 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 /**
  * @title BuidlGuidlBreadStaking
- * @notice Staking contract for BGBRD tokens with tiered boost multipliers
+ * @notice Staking contract for BGBRD tokens with tiered boost multipliers and slashing mechanism
  * @dev Users stake BGBRD to receive boosted daily bread distributions (calculated off-chain)
+ * @dev Includes slashing mechanism for bad actors
  */
 contract BuidlGuidlBreadStaking {
     // Events
@@ -14,6 +15,8 @@ contract BuidlGuidlBreadStaking {
     event WithdrawalInitiated(address indexed user, uint256 amount, uint256 availableAt);
     event WithdrawalCancelled(address indexed user, uint256 amount);
     event WithdrawalCompleted(address indexed user, uint256 amount);
+    event Slashed(address indexed user, uint256 amount, address indexed slasher, uint256 remainingStake);
+    event SlasherTransferred(address indexed previousSlasher, address indexed newSlasher);
 
     // Errors
     error CannotStakeZero();
@@ -23,6 +26,9 @@ contract BuidlGuidlBreadStaking {
     error WithdrawalNotReady();
     error WithdrawalAlreadyPending();
     error TransferFailed();
+    error InsufficientStakeToSlash();
+    error InvalidSlashPercentage();
+    error OnlySlasher();
 
     // Enums
     enum Tier {
@@ -43,6 +49,10 @@ contract BuidlGuidlBreadStaking {
         uint256 amount;
         uint256 availableAt;
     }
+
+    /// @notice Address that can slash stakes and transfer slasher role
+    address public slasher;
+
     /// @notice The BGBRD token contract
     IERC20 public immutable breadToken;
 
@@ -77,10 +87,22 @@ contract BuidlGuidlBreadStaking {
     /// @notice Total amount of BGBRD staked in the contract
     uint256 public totalStaked;
 
+    /// @notice Total amount of BGBRD that has been slashed (locked forever in contract)
+    uint256 public totalSlashed;
+
     /// @param breadToken_ Address of the BGBRD token contract
-    constructor(address breadToken_) {
+    /// @param slasher_ Address that can slash stakes and transfer slasher role
+    constructor(address breadToken_, address slasher_) {
         if (breadToken_ == address(0)) revert CannotSetZeroAddress();
+        if (slasher_ == address(0)) revert CannotSetZeroAddress();
         breadToken = IERC20(breadToken_);
+        slasher = slasher_;
+    }
+
+    /// @notice Modifier to restrict function access to only the slasher
+    modifier onlySlasher() {
+        if (msg.sender != slasher) revert OnlySlasher();
+        _;
     }
 
     /// @notice Stake BGBRD tokens to receive boost multiplier
@@ -168,6 +190,89 @@ contract BuidlGuidlBreadStaking {
         emit WithdrawalCompleted(msg.sender, amount);
     }
 
+    /// @notice Slash a user's stake by a specific amount
+    /// @param user Address of the user to slash
+    /// @param amount Amount to slash in wei
+    /// @dev Only callable by the slasher address
+    /// @dev Only slashes from staked amount, does not affect pending withdrawals
+    /// @dev Slashed tokens remain locked in the contract permanently (effectively burned)
+    function slash(address user, uint256 amount) external onlySlasher {
+        StakeInfo storage userStake = stakes[user];
+        
+        if (amount == 0) revert CannotStakeZero();
+        if (userStake.amount < amount) revert InsufficientStakeToSlash();
+
+        // Update stake info
+        userStake.amount -= amount;
+        uint256 remainingStake = userStake.amount;
+        
+        if (userStake.amount == 0) {
+            delete stakes[user];
+        }
+
+        // Update total staked and total slashed
+        totalStaked -= amount;
+        totalSlashed += amount;
+
+        // Slashed tokens remain locked in contract (no transfer needed)
+        // They cannot be withdrawn and are effectively removed from circulation
+
+        emit Slashed(user, amount, msg.sender, remainingStake);
+    }
+
+    /// @notice Slash a user's stake by a percentage (in basis points)
+    /// @param user Address of the user to slash
+    /// @param basisPoints Percentage to slash (10000 = 100%, 5000 = 50%, etc.)
+    /// @dev Only callable by the slasher address
+    /// @dev Convenience function that calculates amount based on percentage
+    /// @dev Slashed tokens remain locked in the contract permanently (effectively burned)
+    function slashPercentage(address user, uint256 basisPoints) external onlySlasher {
+        if (basisPoints == 0 || basisPoints > BASIS_POINTS) revert InvalidSlashPercentage();
+        
+        StakeInfo storage userStake = stakes[user];
+        uint256 amount = (userStake.amount * basisPoints) / BASIS_POINTS;
+        
+        if (amount == 0) revert CannotStakeZero();
+        if (userStake.amount < amount) revert InsufficientStakeToSlash();
+
+        // Update stake info
+        userStake.amount -= amount;
+        uint256 remainingStake = userStake.amount;
+        
+        if (userStake.amount == 0) {
+            delete stakes[user];
+        }
+
+        // Update total staked and total slashed
+        totalStaked -= amount;
+        totalSlashed += amount;
+
+        // Slashed tokens remain locked in contract (no transfer needed)
+        // They cannot be withdrawn and are effectively removed from circulation
+
+        emit Slashed(user, amount, msg.sender, remainingStake);
+    }
+
+    /// @notice Transfer slasher role to a new address
+    /// @param newSlasher Address of the new slasher
+    /// @dev Only callable by the current slasher
+    /// @dev Cannot transfer to zero address (would permanently disable slashing)
+    function transferSlasher(address newSlasher) external onlySlasher {
+        if (newSlasher == address(0)) revert CannotSetZeroAddress();
+        address previousSlasher = slasher;
+        slasher = newSlasher;
+        emit SlasherTransferred(previousSlasher, newSlasher);
+    }
+
+    /// @notice Check if a user can be slashed for a specific amount
+    /// @param user Address of the user
+    /// @param amount Amount to check
+    /// @return Whether the slash would succeed
+    /// @dev Useful for off-chain validation before submitting slash transaction
+    function canSlash(address user, uint256 amount) external view returns (bool) {
+        if (amount == 0) return false;
+        return stakes[user].amount >= amount;
+    }
 
     /// @notice Get the tier for a given stake amount
     /// @param amount Stake amount in wei
